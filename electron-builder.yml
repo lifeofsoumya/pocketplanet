@@ -1,0 +1,32 @@
+appId: com.pocketplanet.app
+productName: PocketPlanet
+directories:
+  buildResources: build
+  output: dist
+files:
+  - out/**/*
+  - '!**/.vscode/*'
+extraResources:
+  - from: ../mediaremote-adapter
+    to: mediaremote-adapter
+    filter:
+      - '**/*'
+  - from: resources/tray
+    to: tray
+    filter:
+      - '**/*'
+mac:
+  category: public.app-category.utilities
+  target:
+    - target: dmg
+      arch:
+        - arm64
+        - x64
+  hardenedRuntime: true
+  gatekeeperAssess: false
+  entitlements: build/entitlements.mac.plist
+  entitlementsInherit: build/entitlements.mac.plist
+  notarize: true
+  extendInfo:
+    NSCameraUsageDescription: PocketPlanet uses the camera for the Mirror feature so you can check your appearance from the notch.
+    LSUIElement: true
