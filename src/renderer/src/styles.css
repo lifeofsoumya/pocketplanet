@@ -1,0 +1,105 @@
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body,
+#root {
+  width: 100%;
+  height: 100%;
+  background: transparent;
+  overflow: hidden;
+  /* The window is bigger than the visible notch shape. Only the shape
+     itself should ever capture mouse events (see .notch-shell). */
+  pointer-events: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+body {
+  font-family:
+    -apple-system,
+    BlinkMacSystemFont,
+    'SF Pro Text',
+    'Helvetica Neue',
+    sans-serif;
+  color: rgba(255, 255, 255, 0.92);
+}
+
+#root {
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+}
+
+/* The settings window is an ordinary focusable Mac window, not an overlay
+   panel — it needs normal pointer/selection behavior and a filled root,
+   unlike the notch panel's click-through, flex-centered shape above. */
+body.settings-window,
+body.settings-window #root {
+  pointer-events: auto;
+  -webkit-user-select: auto;
+  user-select: auto;
+  background: #1c1c1e;
+}
+body.settings-window #root {
+  display: block;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+
+/* Visualizer bar animation. Defined globally (not inside the Visualizer
+   component) so it's always registered — if it lived in a <style> that
+   mounts/unmounts with the component, a resume remount could apply
+   `animation: pp-bar` before the freshly re-injected keyframes existed,
+   leaving the bars frozen at their base scale. */
+@keyframes pp-bar {
+  0% {
+    transform: scaleY(0.28);
+  }
+  18% {
+    transform: scaleY(0.85);
+  }
+  37% {
+    transform: scaleY(0.42);
+  }
+  55% {
+    transform: scaleY(1);
+  }
+  72% {
+    transform: scaleY(0.5);
+  }
+  88% {
+    transform: scaleY(0.78);
+  }
+  100% {
+    transform: scaleY(0.28);
+  }
+}
+
+.note-editor {
+  -webkit-user-select: text;
+  user-select: text;
+}
+.note-editor:empty:before {
+  content: attr(data-placeholder);
+  color: rgba(255, 255, 255, 0.3);
+  pointer-events: none;
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.15);
+  border-radius: 3px;
+}
