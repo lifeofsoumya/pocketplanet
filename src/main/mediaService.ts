@@ -1,5 +1,6 @@
 import { spawn, execFile, ChildProcessByStdio } from 'child_process'
 import { Readable } from 'stream'
+import { StringDecoder } from 'string_decoder'
 import { EventEmitter } from 'events'
 import { getMediaAdapterPaths } from './resourcePaths'
 import { EMPTY_PLAYBACK_STATE, PlaybackState } from '../shared/types'
@@ -14,6 +15,7 @@ interface AdapterPayload {
   repeatMode?: number
   artworkData?: string
   artworkMimeType?: string
+  contentItemIdentifier?: string
   timestamp?: string
   playbackRate?: number
   playing?: boolean
@@ -36,12 +38,31 @@ export class MediaService extends EventEmitter {
   private state: PlaybackState = { ...EMPTY_PLAYBACK_STATE }
   private streamProcess: ChildProcessByStdio<null, Readable, Readable> | null = null
   private buffer = ''
+  private decoder = new StringDecoder('utf8')
   private stopping = false
+  private restartTimer: NodeJS.Timeout | null = null
+  private lastContentId: string | null = null
 
   start(): void {
     this.stopping = false
+    this.clearRestartTimer()
+    // A stream that died mid-line leaves a partial one behind; without this it
+    // gets glued to the front of the new stream's first line and takes that
+    // one down with it as unparseable.
+    this.buffer = ''
+    this.decoder = new StringDecoder('utf8')
+
     const { script, framework } = getMediaAdapterPaths()
-    const child = spawn('perl', [script, framework, 'stream', '--debounce=100'], {
+    // --no-diff matters more than it looks. In the adapter's default diff mode
+    // a track change arrives as nothing but the fields that changed at that
+    // exact instant — in practice contentItemIdentifier, elapsedTime,
+    // timestamp, playbackRate — with no title, artist, album or artwork, and
+    // no follow-up message carrying them. A diff-mode client has to notice the
+    // identifier moved and go re-fetch the metadata itself; this one didn't,
+    // so it kept showing the previous song for the rest of the session. Full
+    // snapshots cost ~13KB of base64 artwork a few times a minute, which is
+    // nothing against getting the track wrong.
+    const child = spawn('perl', [script, framework, 'stream', '--no-diff', '--debounce=100'], {
       stdio: ['ignore', 'pipe', 'pipe']
     })
 
@@ -49,17 +70,21 @@ export class MediaService extends EventEmitter {
     child.stderr.on('data', (chunk: Buffer) => {
       console.error('[mediaremote-adapter]', chunk.toString())
     })
-    child.on('exit', (code) => {
+    // A failed spawn emits 'error', and an 'error' with no listener on an
+    // EventEmitter throws — so without this a missing/unrunnable adapter takes
+    // the whole main process down instead of just leaving the Music tab empty.
+    child.on('error', (error) => {
+      console.error('[mediaremote-adapter] spawn failed:', error.message)
+      this.scheduleRestart()
+    })
+    child.on('exit', (code, signal) => {
       this.streamProcess = null
       // stop() already killed this on purpose (e.g. app quitting) — don't
       // spawn a replacement, or the new child's open stdio pipes keep the
       // process alive and the app never actually quits.
       if (this.stopping) return
-      console.warn('[mediaremote-adapter] stream exited with code', code)
-      // Auto-restart after a short delay if the app is still running.
-      setTimeout(() => {
-        if (!this.streamProcess) this.start()
-      }, 2000)
+      console.warn('[mediaremote-adapter] stream exited', { code, signal })
+      this.scheduleRestart()
     })
 
     this.streamProcess = child
@@ -67,8 +92,25 @@ export class MediaService extends EventEmitter {
 
   stop(): void {
     this.stopping = true
+    this.clearRestartTimer()
     this.streamProcess?.kill()
     this.streamProcess = null
+  }
+
+  // Both 'error' and 'exit' can fire for one dead child, and the app should
+  // end up with exactly one replacement either way.
+  private scheduleRestart(): void {
+    if (this.stopping || this.restartTimer) return
+    this.restartTimer = setTimeout(() => {
+      this.restartTimer = null
+      if (!this.streamProcess) this.start()
+    }, 2000)
+  }
+
+  private clearRestartTimer(): void {
+    if (!this.restartTimer) return
+    clearTimeout(this.restartTimer)
+    this.restartTimer = null
   }
 
   getState(): PlaybackState {
@@ -119,7 +161,11 @@ export class MediaService extends EventEmitter {
   }
 
   private handleChunk(chunk: Buffer): void {
-    this.buffer += chunk.toString('utf8')
+    // Decoded through a StringDecoder rather than chunk.toString(): a pipe
+    // splits wherever it likes, and a multi-byte character straddling that
+    // split turns into replacement characters on both sides — mangling any
+    // title that isn't plain ASCII.
+    this.buffer += this.decoder.write(chunk)
     let newlineIndex: number
     while ((newlineIndex = this.buffer.indexOf('\n')) !== -1) {
       const line = this.buffer.slice(0, newlineIndex).trim()
@@ -169,14 +215,24 @@ export class MediaService extends EventEmitter {
         : prev.artworkDataUrl
     }
 
-    // Auto-recover on a track change: whenever the title actually changes
+    // Auto-recover on a track change: whenever the track actually changes
     // (you hit next/previous, or it auto-advanced) treat it as playing unless
-    // the source EXPLICITLY says paused. New-track updates routinely omit the
+    // the source EXPLICITLY says paused. New-track updates can omit the
     // `playing` flag, which would otherwise inherit a stale/stuck `false` and
     // leave the visualizer dead on a song that's genuinely playing. A track
     // switch is exactly the moment to re-assert playback — so pressing
     // next/prev brings the visualizer back, which is what you'd expect.
-    const trackChanged = Boolean(next.title) && next.title !== prev.title
+    //
+    // contentItemIdentifier is the adapter's own per-item id, so it catches
+    // the cases a title comparison can't: replaying the same song, or two
+    // tracks in a row that happen to share a title. It only counts once we've
+    // seen a previous one, so the first snapshot isn't a "change".
+    const contentId = p.contentItemIdentifier ?? null
+    const contentChanged =
+      contentId !== null && this.lastContentId !== null && contentId !== this.lastContentId
+    if (contentId !== null) this.lastContentId = contentId
+
+    const trackChanged = Boolean(next.title) && (next.title !== prev.title || contentChanged)
     if (trackChanged && p.playing === undefined) {
       next.playing = true
     }

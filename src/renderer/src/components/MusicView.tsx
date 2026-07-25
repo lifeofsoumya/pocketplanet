@@ -4,6 +4,15 @@ import { useElapsed } from '../hooks/useElapsed'
 import { PlayIcon, PauseIcon, NextIcon, PrevIcon, ShuffleIcon, RepeatIcon, MusicIcon } from './icons'
 import AppShortcuts from './AppShortcuts'
 
+// The album is clamped so a long one can't push the artist out of a line this
+// narrow. The ellipsis has to be conditional though: appending it
+// unconditionally meant a track with no album at all rendered as "Artist...",
+// and one with a short album claimed to be truncated when it wasn't.
+function subtitle(artist: string, album: string): string {
+  const short = album.length > 10 ? `${album.slice(0, 10)}…` : album
+  return [artist, short].filter(Boolean).join(' | ')
+}
+
 function formatTime(seconds: number): string {
   if (!isFinite(seconds) || seconds < 0) seconds = 0
   const m = Math.floor(seconds / 60)
@@ -104,7 +113,7 @@ export default function MusicView(): JSX.Element {
             textOverflow: 'ellipsis'
           }}
         >
-          {[playback.artist, playback.album.substring(0, 10)].filter(Boolean).join(' | ')}...
+          {subtitle(playback.artist, playback.album)}
         </div>
 
         <div

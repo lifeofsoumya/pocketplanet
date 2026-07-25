@@ -24,8 +24,26 @@ import { appLauncherService } from './appLauncherService'
 import { notesService } from './notesService'
 import { settingsService } from './settingsService'
 import { openSettingsWindow } from './settingsWindow'
+import { join } from 'path'
+import { is } from './env'
 import { IPC } from '../shared/ipc'
 import { AppSettings } from '../shared/types'
+
+// A dev build and an installed build are two different apps that happen to
+// share a name, and the name is what decides both the userData directory and
+// the single-instance lock. So `npm run dev` while the installed PocketPlanet
+// is running used to be a fight over one lock: one of the two loses and exits
+// without a word, which from the outside is the menu bar icon and the notch
+// simply disappearing. Giving dev its own identity lets both run side by side.
+// (Dev then keeps its own notes/settings/pinned apps, which is also what you
+// want — experiments in dev can't clobber the real ones.)
+//
+// Has to happen before requestSingleInstanceLock(), since that's what the lock
+// is keyed on.
+if (is.dev) {
+  app.setName('PocketPlanet Dev')
+  app.setPath('userData', join(app.getPath('appData'), 'pocketplanet-dev'))
+}
 
 // Only one PocketPlanet may ever run at once — without this, a dev restart
 // that leaves the previous Electron process orphaned (common with
