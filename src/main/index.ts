@@ -1,13 +1,23 @@
-import { app, BrowserWindow, ipcMain, session, shell, systemPreferences, globalShortcut } from 'electron'
+import {
+  app,
+  BrowserWindow,
+  ipcMain,
+  powerMonitor,
+  session,
+  shell,
+  systemPreferences,
+  globalShortcut
+} from 'electron'
 import {
   createNotchWindow,
   getNotchWindow,
+  reassertNotchPresence,
   setNotchMouseIgnore,
   setNotchWindowHidden,
   setNotchFocusable
 } from './notchWindow'
 import { startHoverPolling, HoverController } from './hover'
-import { createTray } from './tray'
+import { createTray, ensureTray } from './tray'
 import { mediaService } from './mediaService'
 import { shelfService } from './shelfService'
 import { appLauncherService } from './appLauncherService'
@@ -93,8 +103,13 @@ function applyNotchHidden(hidden: boolean): void {
 }
 
 // A second launch attempt (e.g. `npm run dev` re-run without the first one
-// having fully quit) hits this instead of creating a new window.
+// having fully quit) hits this instead of creating a new window. Opening the
+// app again from Finder is also the obvious thing to try when the panel seems
+// to have vanished, so treat it as a request to put everything back: the
+// window's level, its Space membership, and its visibility.
 app.on('second-instance', () => {
+  reassertNotchPresence()
+  ensureTray()
   if (notchHidden) return
   setNotchMouseIgnore(false)
   openNotch()
@@ -191,8 +206,26 @@ app.whenReady().then(() => {
     callback(permission === 'media')
   })
 
-  createNotchWindow()
+  const notch = createNotchWindow()
   registerIpcHandlers()
+
+  // A reload — crash recovery, or the dev server restarting — drops the
+  // renderer back to its initial closed state. Main's idea of open/closed has
+  // to follow it down, or the two desync and hover stops opening the panel
+  // (main already thinks it's open, so it never sends another force-open).
+  notch.webContents.on('did-finish-load', () => {
+    clearAutoCloseTimer()
+    isOpen = false
+    pinned = false
+    setNotchMouseIgnore(true)
+    // If the cursor happens to be sitting on the panel as this fires, hover
+    // polling has already spent its "enter" transition and won't fire another
+    // one until the cursor leaves and comes back.
+    if (!notchHidden && hoverController?.isHovering()) {
+      setNotchMouseIgnore(false)
+      openNotch()
+    }
+  })
 
   mediaService.on('state', (state) => sendToRenderer(IPC.mediaStateChanged, state))
   mediaService.start()
@@ -208,11 +241,28 @@ app.whenReady().then(() => {
   createTray({
     onToggle: toggleNotch,
     onQuit: () => app.quit(),
-    notchHidden,
+    isNotchHidden: () => notchHidden,
     onToggleHidden: applyNotchHidden
   })
 
-  globalShortcut.register('Control+Option+N', toggleNotch)
+  // Every transition that can quietly demote the panel out of view (see
+  // reassertNotchPresence). Sleep/wake and lock/unlock are the ones that
+  // actually strand it for hours at a time.
+  powerMonitor.on('resume', reassertNotchPresence)
+  powerMonitor.on('unlock-screen', reassertNotchPresence)
+  powerMonitor.on('user-did-become-active', reassertNotchPresence)
+
+  // ...and a heartbeat for the ones macOS never announces, so worst case the
+  // panel is back within a few seconds rather than whenever something else
+  // happens to jog it loose. Both calls are no-ops when nothing is wrong.
+  setInterval(() => {
+    reassertNotchPresence()
+    ensureTray()
+  }, 15_000)
+
+  if (!globalShortcut.register('Control+Option+N', toggleNotch)) {
+    console.warn('[shortcut] Control+Option+N is already taken by another app')
+  }
 
   hoverController = startHoverPolling({
     isOpen: () => isOpen,

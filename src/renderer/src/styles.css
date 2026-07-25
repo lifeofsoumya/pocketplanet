@@ -56,6 +56,19 @@ button {
   cursor: pointer;
 }
 
+/* The collapsed pill and the expanded panel, stacked on top of each other
+   inside the notch shape. Both are always in the tree; only their opacity
+   distinguishes them. The fade is a CSS transition rather than a JS-driven
+   one for the same reason the visualizer below uses keyframes: it runs off
+   the compositor, and — more importantly — a layer's resting opacity is
+   whatever the current state says it is, so a transition that gets dropped
+   costs you the fade, never the content. */
+.notch-layer {
+  position: absolute;
+  inset: 0;
+  transition: opacity 0.16s ease;
+}
+
 /* Visualizer bar animation. Defined globally (not inside the Visualizer
    component) so it's always registered — if it lived in a <style> that
    mounts/unmounts with the component, a resume remount could apply

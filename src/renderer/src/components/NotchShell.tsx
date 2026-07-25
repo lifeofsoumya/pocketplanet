@@ -1,5 +1,5 @@
-import { useEffect } from 'react'
-import { AnimatePresence, motion, useMotionValue, useTransform, animate } from 'framer-motion'
+import { useEffect, useState } from 'react'
+import { motion, useMotionValue, useTransform, animate } from 'framer-motion'
 import { useStore } from '../state/store'
 import { IDLE_SIZE, LIVE_SIZE, OPEN_SIZE } from '../../../shared/layout'
 import TabBar from './TabBar'
@@ -12,6 +12,11 @@ import ClosedPill from './ClosedPill'
 // Lower stiffness + a damping ratio just under critical (~0.88) reads as a
 // smooth, weighty glide rather than a snappy/bouncy resize.
 const SPRING = { type: 'spring', stiffness: 220, damping: 26, mass: 1 } as const
+
+// How long the expanded panel's contents stay mounted after it starts
+// closing — just past the end of the fade-out below. They do have to come out
+// eventually: unmounting is what releases the Mirror tab's camera.
+const OPEN_UNMOUNT_DELAY = 220
 
 // Concave radius at the top corners — this is what makes the shape look
 // like it grows out of the screen edge instead of meeting it at a hard 90°
@@ -78,6 +83,20 @@ export default function NotchShell(): JSX.Element {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [size.width, size.height, bottomRadius])
 
+  // Only the expanded panel's *contents* mount and unmount; the layer holding
+  // them stays in the tree either way, so its opacity always has a previous
+  // frame to transition from (a freshly mounted element has nothing to
+  // animate away from and would just pop in).
+  const [openContentMounted, setOpenContentMounted] = useState(isOpen)
+  useEffect(() => {
+    if (isOpen) {
+      setOpenContentMounted(true)
+      return
+    }
+    const timer = setTimeout(() => setOpenContentMounted(false), OPEN_UNMOUNT_DELAY)
+    return () => clearTimeout(timer)
+  }, [isOpen])
+
   return (
     <motion.div
       className="notch-shell"
@@ -87,24 +106,47 @@ export default function NotchShell(): JSX.Element {
         clipPath,
         background: '#000000',
         pointerEvents: 'auto',
-        display: 'flex',
-        flexDirection: 'column'
+        position: 'relative'
       }}
     >
-      <AnimatePresence mode="wait" initial={false}>
-        {isOpen ? (
-          <motion.div
-            key="open"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1, transition: { delay: 0.1, duration: 0.2 } }}
-            exit={{ opacity: 0, transition: { duration: 0.1 } }}
-            style={{
-              display: 'flex',
-              flexDirection: 'column',
-              flex: 1,
-              minHeight: 0
-            }}
-          >
+      {/* The pill and the expanded panel are stacked layers that cross-fade
+          with plain CSS (see .notch-layer), NOT an AnimatePresence swap.
+          AnimatePresence in `mode="wait"` only reveals the incoming child once
+          the outgoing one reports its exit finished — and framer-motion's
+          presence bookkeeping counts every `layout`/`layoutId` component in
+          the subtree without ever un-counting one that unmounts on its own.
+          The app-launcher icons are exactly that: switch tabs while the panel
+          is open and their entries are orphaned mid-exit, so the swap never
+          completes. The panel then never handed back to the pill — the notch
+          collapsed to its playing width with nothing drawn inside it, for the
+          rest of the session, and the Mirror tab's camera stayed live because
+          its view never unmounted. Cross-fading two always-present layers has
+          no such handshake to get stuck in: whatever `isOpen` says, the
+          layers' resting opacities are already correct, and the transition is
+          only there to make getting to them look nice. */}
+      <div
+        className="notch-layer"
+        style={{
+          opacity: isOpen ? 0 : 1,
+          transitionDelay: isOpen ? '0ms' : '60ms',
+          pointerEvents: isOpen ? 'none' : 'auto'
+        }}
+      >
+        <ClosedPill />
+      </div>
+
+      <div
+        className="notch-layer"
+        style={{
+          display: 'flex',
+          flexDirection: 'column',
+          opacity: isOpen ? 1 : 0,
+          transitionDelay: isOpen ? '100ms' : '0ms',
+          pointerEvents: isOpen ? 'auto' : 'none'
+        }}
+      >
+        {openContentMounted && (
+          <>
             <TabBar />
             <div style={{ flex: 1, minHeight: 0 }}>
               {activeTab === 'music' && <MusicView />}
@@ -112,19 +154,9 @@ export default function NotchShell(): JSX.Element {
               {activeTab === 'notes' && <NotesView />}
               {activeTab === 'mirror' && <MirrorView />}
             </div>
-          </motion.div>
-        ) : (
-          <motion.div
-            key="closed"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1, transition: { delay: 0.06, duration: 0.16 } }}
-            exit={{ opacity: 0, transition: { duration: 0.08 } }}
-            style={{ flex: 1, minHeight: 0 }}
-          >
-            <ClosedPill />
-          </motion.div>
+          </>
         )}
-      </AnimatePresence>
+      </div>
     </motion.div>
   )
 }

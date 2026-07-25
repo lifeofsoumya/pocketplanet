@@ -11,6 +11,12 @@ import { WINDOW_SIZE } from '../shared/layout'
 // resize calls on every frame.
 let notchWindow: BrowserWindow | null = null
 
+// Whether the panel is *meant* to be on screen. Only the tray's "Hide Notch"
+// toggle clears it — everything below treats a window that's off screen for
+// any other reason as something to fix, not something that was asked for.
+let shouldBeVisible = true
+let readyToShow = false
+
 function targetDisplay(): Electron.Display {
   return screen.getPrimaryDisplay()
 }
@@ -24,6 +30,61 @@ function computeBounds(): { x: number; y: number; width: number; height: number 
     width: WINDOW_SIZE.width,
     height: WINDOW_SIZE.height
   }
+}
+
+// macOS drops a non-activating panel out of the picture across a surprising
+// number of transitions: waking from sleep, unlocking the screen, an app
+// entering or leaving a fullscreen Space, a trip through Mission Control
+// (which `hiddenInMissionControl` makes us an explicit participant in). The
+// window is still alive and Electron still reports it as visible — it has
+// just lost its window level, or its membership in "every Space", so it's
+// ordered behind everything or parked on a Space you aren't looking at. From
+// the outside that's indistinguishable from the app having quit, and since
+// nothing re-applies those attributes it stays that way until some unrelated
+// event happens to reset them — which is why it appears to come back on its
+// own hours later.
+//
+// Re-applying them is idempotent and costs nothing when nothing is wrong, so
+// the panel just re-asserts itself: on every transition macOS bothers to tell
+// us about, and on a slow heartbeat for the ones it doesn't.
+export function reassertNotchPresence(): void {
+  const win = notchWindow
+  if (!win || win.isDestroyed()) return
+
+  win.setAlwaysOnTop(true, 'main-menu', 3)
+  win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })
+
+  const bounds = computeBounds()
+  const current = win.getBounds()
+  if (
+    current.x !== bounds.x ||
+    current.y !== bounds.y ||
+    current.width !== bounds.width ||
+    current.height !== bounds.height
+  ) {
+    win.setBounds(bounds)
+  }
+
+  if (shouldBeVisible && readyToShow && !win.isVisible()) {
+    win.showInactive()
+  }
+}
+
+// A renderer that dies takes the panel's contents with it but leaves the
+// window itself sitting there — and the window is transparent, so what you
+// actually see is nothing at all. Reloading is the only way back. The cooldown
+// is so a renderer that crashes during startup can't turn this into a spin.
+const RELOAD_COOLDOWN_MS = 10_000
+let lastReloadAt = 0
+
+function reloadRenderer(reason: string): void {
+  const win = notchWindow
+  if (!win || win.isDestroyed()) return
+  const now = Date.now()
+  if (now - lastReloadAt < RELOAD_COOLDOWN_MS) return
+  lastReloadAt = now
+  console.error('[notch] reloading renderer:', reason)
+  win.webContents.reload()
 }
 
 export function createNotchWindow(): BrowserWindow {
@@ -60,36 +121,57 @@ export function createNotchWindow(): BrowserWindow {
     }
   })
 
+  // Published before anything below can fire, since the handlers and the
+  // heartbeat all reach the window back through this.
+  notchWindow = win
+
   // `.mainMenu + 3` sits well above normal app windows without going to the
   // extreme 'screen-saver' level this used to be set to. 'screen-saver'
   // sits above the OS's native drag-ghost/drop-target rendering, which is why a
   // file dragged in from Finder would visually disappear behind the shelf
   // drawer and never register as dropped — it's also a level Electron's own
   // issue tracker flags as unreliable for mouse/drag event delivery on macOS.
+  // (reassertNotchPresence re-applies this and the line under it; they live
+  // here too so the very first paint doesn't have to wait for a heartbeat.)
   win.setAlwaysOnTop(true, 'main-menu', 3)
   win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })
   win.setIgnoreMouseEvents(true, { forward: true })
 
-  if (is.dev && process.env['ELECTRON_RENDERER_URL']) {
-    win.loadURL(process.env['ELECTRON_RENDERER_URL'])
-  } else {
-    win.loadFile(join(__dirname, '../renderer/index.html'))
+  const load = (): void => {
+    if (is.dev && process.env['ELECTRON_RENDERER_URL']) {
+      win.loadURL(process.env['ELECTRON_RENDERER_URL'])
+    } else {
+      win.loadFile(join(__dirname, '../renderer/index.html'))
+    }
   }
+  load()
 
   win.once('ready-to-show', () => {
+    readyToShow = true
     win.showInactive()
   })
 
-  const reposition = (): void => {
-    const b = computeBounds()
-    win.setBounds(b)
-  }
+  // Same reasoning as reloadRenderer: anything that leaves this window without
+  // a live document leaves the user staring at an empty notch with no way to
+  // get the app back.
+  win.webContents.on('render-process-gone', (_event, details) => {
+    reloadRenderer(`render process gone (${details.reason})`)
+  })
+  win.webContents.on('did-fail-load', (_event, code, description, _url, isMainFrame) => {
+    // -3 is ERR_ABORTED, which is what a superseded navigation reports — not
+    // a failure worth reacting to.
+    if (!isMainFrame || code === -3) return
+    console.error('[notch] load failed:', code, description)
+    setTimeout(load, 1000)
+  })
+  win.webContents.on('unresponsive', () => {
+    console.warn('[notch] renderer unresponsive')
+  })
 
-  screen.on('display-metrics-changed', reposition)
-  screen.on('display-added', reposition)
-  screen.on('display-removed', reposition)
+  screen.on('display-metrics-changed', reassertNotchPresence)
+  screen.on('display-added', reassertNotchPresence)
+  screen.on('display-removed', reassertNotchPresence)
 
-  notchWindow = win
   return win
 }
 
@@ -121,11 +203,15 @@ export function setNotchFocusable(focusable: boolean): void {
 }
 
 export function setNotchWindowHidden(hidden: boolean): void {
+  shouldBeVisible = !hidden
   if (!notchWindow) return
   if (hidden) {
     notchWindow.hide()
-  } else if (!notchWindow.isVisible()) {
-    notchWindow.showInactive()
+  } else {
+    // Coming back from a deliberate hide is also the one moment we know for
+    // certain the window needs its level and Space membership re-applied.
+    reassertNotchPresence()
+    if (!notchWindow.isVisible()) notchWindow.showInactive()
   }
 }
 
