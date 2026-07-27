@@ -66,11 +66,13 @@ export interface AppSettings {
   showNotesTab: boolean
   showMirrorTab: boolean
   showAppShortcuts: boolean
+  smoothOpen: boolean
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
   showShelfTab: true,
   showNotesTab: true,
   showMirrorTab: true,
-  showAppShortcuts: false
+  showAppShortcuts: false,
+  smoothOpen: true
 }

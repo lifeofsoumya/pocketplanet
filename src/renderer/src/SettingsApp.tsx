@@ -108,12 +108,22 @@ export default function SettingsApp(): JSX.Element {
         </div>
 
         <SectionLabel>Music Tab</SectionLabel>
-        <div style={{ background: 'rgba(255,255,255,0.06)', borderRadius: 10 }}>
+        <div style={{ background: 'rgba(255,255,255,0.06)', borderRadius: 10, marginBottom: 18 }}>
           <Row
             label="Show app shortcuts"
             checked={settings.showAppShortcuts}
             onChange={(v) => update({ showAppShortcuts: v })}
           />
+        </div>
+
+        <SectionLabel>Performance</SectionLabel>
+        <div style={{ background: 'rgba(255,255,255,0.06)', borderRadius: 10 }}>
+          <Row label="Smooth open" checked={settings.smoothOpen} onChange={(v) => update({ smoothOpen: v })} />
+        </div>
+        <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.4)', padding: '6px 4px 0' }}>
+          Keeps the notch responsive on the very first hover after the Mac has
+          sat idle a while, at the cost of a small, constant amount of CPU.
+          Turn off to let macOS nap the app between uses.
         </div>
       </div>
     </div>

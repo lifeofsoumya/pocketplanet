@@ -24,6 +24,7 @@ import { appLauncherService } from './appLauncherService'
 import { notesService } from './notesService'
 import { settingsService } from './settingsService'
 import { openSettingsWindow } from './settingsWindow'
+import { setSmoothOpen } from './wakeLock'
 import { join } from 'path'
 import { is } from './env'
 import { IPC } from '../shared/ipc'
@@ -253,8 +254,11 @@ app.whenReady().then(() => {
   appLauncherService.on('changed', (items) => sendToRenderer(IPC.appsChanged, items))
   appLauncherService.load()
 
-  settingsService.on('changed', (settings) => broadcast(IPC.settingsChanged, settings))
-  settingsService.load()
+  settingsService.on('changed', (settings) => {
+    broadcast(IPC.settingsChanged, settings)
+    setSmoothOpen(settings.smoothOpen)
+  })
+  settingsService.load().then(() => setSmoothOpen(settingsService.get().smoothOpen))
 
   createTray({
     onToggle: toggleNotch,
