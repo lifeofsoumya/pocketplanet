@@ -29,7 +29,9 @@ export default function MirrorView(): JSX.Element {
       }
       try {
         const stream = await navigator.mediaDevices.getUserMedia({
-          video: { width: 480, height: 480, facingMode: 'user' },
+          // 16:9 is the built-in camera's native shape, so nothing has to be
+          // cropped or rescaled before it reaches the preview.
+          video: { width: { ideal: 640 }, height: { ideal: 360 }, facingMode: 'user' },
           audio: false
         })
         if (cancelled) {
@@ -59,14 +61,16 @@ export default function MirrorView(): JSX.Element {
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
-        padding: '2px 16px 8px'
+        // Top padding clears the camera housing below the tab bar.
+        padding: '10px 16px 8px'
       }}
     >
       <div
         style={{
-          width: 84,
-          height: 84,
-          borderRadius: 10,
+          height: '100%',
+          aspectRatio: '16 / 9',
+          maxWidth: '100%',
+          borderRadius: 12,
           overflow: 'hidden',
           background: '#141414',
           border: '1px solid rgba(255,255,255,0.05)',
@@ -78,9 +82,12 @@ export default function MirrorView(): JSX.Element {
         {status === 'active' ? (
           <video
             ref={attachVideo}
+            className="mirror-video"
             autoPlay
             playsInline
             muted
+            controls={false}
+            disablePictureInPicture
             style={{ width: '100%', height: '100%', objectFit: 'cover', transform: 'scaleX(-1)' }}
           />
         ) : (

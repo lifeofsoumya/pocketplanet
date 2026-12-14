@@ -56,7 +56,16 @@ export default function NotesView(): JSX.Element {
         contentEditable
         suppressContentEditableWarning
         onInput={scheduleSave}
+        // The panel only accepts keystrokes once it's allowed to become key.
+        // WebKit may not fire `focus` for a click in a window that isn't key
+        // yet, so ask on mousedown too rather than waiting for focus.
+        onMouseDown={() => {
+          if (isEditingRef.current) return
+          isEditingRef.current = true
+          window.api.notch.setEditingFocus(true)
+        }}
         onFocus={() => {
+          if (isEditingRef.current) return
           isEditingRef.current = true
           window.api.notch.setEditingFocus(true)
         }}
@@ -74,7 +83,11 @@ export default function NotesView(): JSX.Element {
           fontSize: 13,
           lineHeight: 1.5,
           color: 'rgba(255,255,255,0.9)',
-          overflowY: 'auto'
+          overflowY: 'auto',
+          // WebKit lays the editor out a hair wider than Chromium did, which
+          // surfaced a stray horizontal scrollbar; text wraps instead.
+          overflowX: 'hidden',
+          overflowWrap: 'anywhere'
         }}
       />
       <div style={{ position: 'absolute', bottom: 18, right: 22, display: 'flex', gap: 5 }}>

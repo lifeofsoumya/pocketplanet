@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# Kills every running PocketPlanet process: dev (electron-vite/Electron from
-# node_modules), the installed build (/Applications/PocketPlanet.app), and the
+# Kills every running PocketPlanet process: dev (`tauri dev` and its debug
+# binary), the installed build (/Applications/PocketPlanet.app), and the
 # mediaremote-adapter helper either one spawns.
 set -uo pipefail
 
 PATTERNS=(
-  "node_modules/electron/dist/Electron.app/Contents/MacOS/Electron"
-  "electron-vite dev"
-  "electron-builder --mac"
+  "src-tauri/target/debug/pocketplanet"
+  "src-tauri/target/release/pocketplanet"
+  "tauri dev"
   "/Applications/PocketPlanet.app"
   "mediaremote-adapter.pl"
 )

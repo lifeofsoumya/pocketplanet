@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>LSUIElement</key>
+  <true/>
+  <key>NSCameraUsageDescription</key>
+  <string>PocketPlanet uses the camera for the Mirror feature so you can check your appearance from the notch.</string>
+  <key>NSBluetoothAlwaysUsageDescription</key>
+  <string>PocketPlanet shows a card in the notch when AirPods, headphones, a mouse or a keyboard connects, with its battery level.</string>
+  <key>NSCalendarsFullAccessUsageDescription</key>
+  <string>PocketPlanet shows your next meeting in the notch, with a Join button for video calls.</string>
+  <key>NSCalendarsUsageDescription</key>
+  <string>PocketPlanet shows your next meeting in the notch, with a Join button for video calls.</string>
+</dict>
+</plist>

@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState } from 'react'
 import { useStore } from '../state/store'
 import { useElapsed } from '../hooks/useElapsed'
+import { useDominantColor } from '../hooks/useDominantColor'
 import { PlayIcon, PauseIcon, NextIcon, PrevIcon, ShuffleIcon, RepeatIcon, MusicIcon } from './icons'
 import AppShortcuts from './AppShortcuts'
 
@@ -11,6 +12,11 @@ import AppShortcuts from './AppShortcuts'
 function subtitle(artist: string, album: string): string {
   const short = album.length > 10 ? `${album.slice(0, 10)}…` : album
   return [artist, short].filter(Boolean).join(' | ')
+}
+
+// The artwork's colour as a translucent tint, for the glow behind the player.
+function withAlpha(rgb: string, alpha: number): string {
+  return rgb.replace(/^rgb\((.*)\)$/, `rgba($1, ${alpha})`)
 }
 
 function formatTime(seconds: number): string {
@@ -24,6 +30,7 @@ export default function MusicView(): JSX.Element {
   const playback = useStore((s) => s.playback)
   const showAppShortcuts = useStore((s) => s.settings.showAppShortcuts)
   const elapsed = useElapsed(playback)
+  const artColor = useDominantColor(playback.artworkDataUrl)
   const hasTrack = Boolean(playback.title)
   const barRef = useRef<HTMLDivElement>(null)
   const [dragging, setDragging] = useState(false)
@@ -192,11 +199,28 @@ export default function MusicView(): JSX.Element {
   )
 
   return (
-    <div style={{ display: 'flex', height: '100%', padding: '2px 16px 8px' }}>
-      <div style={{ width: showAppShortcuts ? '50%' : '100%', minWidth: 0 }}>{player}</div>
+    <div style={{ position: 'relative', display: 'flex', height: '100%', padding: '2px 16px 8px' }}>
+      {/* A faint wash of the artwork's colour, centred on the artwork and
+          fading out well before the view's edges so it never shows a seam
+          against the tab bar or the panel's rim. */}
+      <div
+        aria-hidden
+        style={{
+          position: 'absolute',
+          inset: 0,
+          pointerEvents: 'none',
+          opacity: hasTrack && artColor ? 1 : 0,
+          transition: 'opacity 600ms ease',
+          background: artColor
+            ? `radial-gradient(ellipse 240px 130px at 53px 51px, ${withAlpha(artColor, 0.2)}, ${withAlpha(artColor, 0.07)} 45%, transparent 75%)`
+            : undefined
+        }}
+      />
+      <div style={{ position: 'relative', width: showAppShortcuts ? '50%' : '100%', minWidth: 0 }}>{player}</div>
       {showAppShortcuts && (
         <div
           style={{
+            position: 'relative',
             width: '50%',
             display: 'flex',
             alignItems: 'center',

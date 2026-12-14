@@ -164,3 +164,12 @@ export function CameraOffIcon({ size = 26 }: IconProps): JSX.Element {
     </svg>
   )
 }
+
+export function TimerIcon({ size = 14 }: IconProps): JSX.Element {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <circle cx="12" cy="13.5" r="7.5" stroke="currentColor" strokeWidth="1.8" />
+      <path d="M12 13.5V9.5M10 2.5h4M18.5 6.5l1.2-1.2" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+    </svg>
+  )
+}

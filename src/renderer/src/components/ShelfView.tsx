@@ -1,26 +1,17 @@
-import { useState } from 'react'
+import { useRef } from 'react'
 import { useStore } from '../state/store'
+import { useFileDrop } from '../hooks/useFileDrop'
 import { DocumentIcon } from './icons'
 
 export default function ShelfView(): JSX.Element {
   const items = useStore((s) => s.shelfItems)
-  const [dragOver, setDragOver] = useState(false)
-
-  const handleDrop = (e: React.DragEvent): void => {
-    e.preventDefault()
-    setDragOver(false)
-    const files = Array.from(e.dataTransfer.files)
-    if (files.length) window.api.shelf.addFiles(files)
-  }
+  const zoneRef = useRef<HTMLDivElement>(null)
+  const dragOver = useFileDrop(zoneRef, (paths) => window.api.shelf.addPaths(paths))
 
   return (
     <div
-      onDragOver={(e) => {
-        e.preventDefault()
-        setDragOver(true)
-      }}
-      onDragLeave={() => setDragOver(false)}
-      onDrop={handleDrop}
+      ref={zoneRef}
+      data-drop-zone="shelf"
       style={{
         height: '100%',
         padding: '4px 16px 16px',
@@ -53,6 +44,7 @@ export default function ShelfView(): JSX.Element {
             alignContent: 'flex-start',
             gap: 10,
             overflowY: 'auto',
+            overflowX: 'hidden',
             border: dragOver ? '1.5px dashed rgba(255,255,255,0.5)' : '1.5px dashed transparent',
             borderRadius: 12
           }}
@@ -62,10 +54,10 @@ export default function ShelfView(): JSX.Element {
               key={item.id}
               draggable
               onDragStart={(e) => {
-                // Electron's native startDrag hands the file to a real OS
-                // drag session; without preventDefault() here, Chromium's
-                // own HTML5 drag starts too and fights it, trapping the
-                // drag inside the window so it can never land on Finder.
+                // The Rust side starts a real OS drag session with the file;
+                // without preventDefault() here, WebKit's own HTML5 drag
+                // starts too and fights it, trapping the drag in the window
+                // so it can never land on Finder.
                 e.preventDefault()
                 window.api.shelf.startDrag(item.path)
               }}

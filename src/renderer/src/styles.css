@@ -98,6 +98,18 @@ button {
   }
 }
 
+/* WebKit (unlike Chromium) draws its own play/pause overlay on a <video>
+   even without the `controls` attribute — on hover, and as a big "start
+   playback" button. The mirror preview is a live camera feed with nothing
+   to pause, so none of that should ever show. */
+.mirror-video::-webkit-media-controls,
+.mirror-video::-webkit-media-controls-panel,
+.mirror-video::-webkit-media-controls-overlay-play-button,
+.mirror-video::-webkit-media-controls-start-playback-button {
+  display: none !important;
+  -webkit-appearance: none;
+}
+
 .note-editor {
   -webkit-user-select: text;
   user-select: text;
@@ -115,4 +127,74 @@ button {
 ::-webkit-scrollbar-thumb {
   background: rgba(255, 255, 255, 0.15);
   border-radius: 3px;
+}
+
+/* Notification card: Claude's icon dances while it has news for you. A
+   finished run hops side to side; one waiting on you sways slower, with an
+   amber glow, so the two read differently at a glance. */
+@keyframes pp-dance {
+  0%, 100% { transform: translateY(0) rotate(0deg) scale(1, 1); }
+  12% { transform: translateY(-4px) rotate(-12deg) scale(1, 1); }
+  24% { transform: translateY(0) rotate(0deg) scale(1.08, 0.92); }
+  36% { transform: translateY(-4px) rotate(12deg) scale(1, 1); }
+  48% { transform: translateY(0) rotate(0deg) scale(1.08, 0.92); }
+  60% { transform: translateY(-2px) rotate(-6deg) scale(1, 1); }
+  72% { transform: translateY(0) rotate(0deg) scale(1, 1); }
+}
+@keyframes pp-sway {
+  0%, 100% { transform: rotate(-7deg); filter: drop-shadow(0 0 0 rgba(255, 159, 10, 0)); }
+  50% { transform: rotate(7deg); filter: drop-shadow(0 0 6px rgba(255, 159, 10, 0.7)); }
+}
+.pp-dance {
+  transform-origin: 50% 90%;
+  animation: pp-dance 1.1s ease-in-out infinite;
+}
+.pp-dance.pp-dance-wait {
+  animation: pp-sway 1.6s ease-in-out infinite;
+}
+
+@keyframes pp-spark {
+  0% { opacity: 0; transform: scale(0.2); }
+  40% { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: scale(0.4) translateY(-6px); }
+}
+.pp-spark {
+  position: absolute;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #ffd60a;
+  box-shadow: 0 0 6px #ffd60a;
+  animation: pp-spark 1.1s ease-out infinite;
+  pointer-events: none;
+}
+
+@keyframes pp-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.3; }
+}
+.pp-pulse {
+  animation: pp-pulse 1.2s ease-in-out infinite;
+}
+
+/* The count badge pops each time another message lands on a held card. */
+@keyframes pp-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.pp-fade-in {
+  animation: pp-fade-in 0.18s ease-out;
+}
+
+@keyframes pp-bump {
+  0% { transform: scale(1); }
+  40% { transform: scale(1.3); }
+  100% { transform: scale(1); }
+}
+.pp-bump {
+  animation: pp-bump 0.28s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pp-dance, .pp-dance.pp-dance-wait, .pp-spark, .pp-pulse, .pp-bump, .pp-fade-in { animation: none; }
 }

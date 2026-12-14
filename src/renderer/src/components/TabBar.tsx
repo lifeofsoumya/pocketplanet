@@ -1,33 +1,51 @@
 import { useStore } from '../state/store'
 import { NotchTab } from '../../../shared/types'
-import { MusicIcon, ShelfIcon, NoteIcon, MirrorIcon, MinimizeIcon, SettingsIcon } from './icons'
+import { MusicIcon, ShelfIcon, NoteIcon, MirrorIcon, MinimizeIcon, SettingsIcon, TimerIcon } from './icons'
+import { CalendarIcon } from './activityIcons'
 
-type TabDef = { id: NotchTab; label: string; icon: (props: { size?: number }) => JSX.Element }
+// iconOnly tabs never show their label (it's still the tooltip): on the left
+// a label would run under the camera, and the icon is clear enough on its own.
+type TabDef = { id: NotchTab; label: string; icon: (props: { size?: number }) => JSX.Element; iconOnly?: boolean }
 
 const MUSIC_TAB: TabDef = { id: 'music', label: 'Music', icon: MusicIcon }
 const SHELF_TAB: TabDef = { id: 'shelf', label: 'Shelf', icon: ShelfIcon }
+const CALENDAR_TAB: TabDef = { id: 'calendar', label: 'Calendar', icon: CalendarIcon, iconOnly: true }
 
-// Notes and Mirror both live on the right, in that order — Music/Shelf stay
+// Past this many tabs the labels would run under the camera, so only the
+// active tab keeps its label.
+const MAX_LABELLED_TABS = 4
+
+// Notes, Timer and Mirror live on the right, in that order — Music/Shelf stay
 // the "things you interact with often" pair on the left.
 const NOTES_TAB: TabDef = { id: 'notes', label: 'Notes', icon: NoteIcon }
-const MIRROR_TAB: TabDef = { id: 'mirror', label: 'Mirror', icon: MirrorIcon }
+const TIMER_TAB: TabDef = { id: 'timer', label: 'Timer', icon: TimerIcon, iconOnly: true }
+const MIRROR_TAB: TabDef = { id: 'mirror', label: 'Mirror', icon: MirrorIcon, iconOnly: true }
 
 export default function TabBar(): JSX.Element {
   const activeTab = useStore((s) => s.activeTab)
   const setTab = useStore((s) => s.setTab)
   const settings = useStore((s) => s.settings)
 
-  const leftTabs = [MUSIC_TAB, ...(settings.showShelfTab ? [SHELF_TAB] : [])]
+  const leftTabs = [
+    MUSIC_TAB,
+    ...(settings.showShelfTab ? [SHELF_TAB] : []),
+    ...(settings.calendarEnabled ? [CALENDAR_TAB] : [])
+  ]
   const rightTabs = [
     ...(settings.showNotesTab ? [NOTES_TAB] : []),
+    ...(settings.showTimerTab ? [TIMER_TAB] : []),
     ...(settings.showMirrorTab ? [MIRROR_TAB] : [])
   ]
 
-  const renderTab = ({ id, label, icon: Icon }: TabDef): JSX.Element => {
+  const crowded = [...leftTabs, ...rightTabs].filter((t) => !t.iconOnly).length > MAX_LABELLED_TABS
+
+  const renderTab = ({ id, label, icon: Icon, iconOnly }: TabDef): JSX.Element => {
     const active = activeTab === id
+    const showLabel = !iconOnly && (active || !crowded)
     return (
       <button
         key={id}
+        title={label}
         onClick={() => setTab(id)}
         style={{
           display: 'flex',
@@ -42,7 +60,7 @@ export default function TabBar(): JSX.Element {
         }}
       >
         <Icon size={12} />
-        {label}
+        {showLabel && label}
       </button>
     )
   }

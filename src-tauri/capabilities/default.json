@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Event listening for both windows; drag region for Settings.",
+  "windows": ["notch", "settings"],
+  "permissions": ["core:event:default", "core:window:allow-start-dragging"]
+}

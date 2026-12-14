@@ -1,0 +1,36 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "PocketPlanet",
+  "version": "0.1.0",
+  "identifier": "com.pocketplanet.app",
+  "build": {
+    "beforeDevCommand": "npm run vite:dev",
+    "devUrl": "http://localhost:5173",
+    "beforeBuildCommand": "npm run vite:build",
+    "frontendDist": "../out/renderer"
+  },
+  "app": {
+    "macOSPrivateApi": true,
+    "withGlobalTauri": false,
+    "windows": [],
+    "security": {
+      "csp": "default-src 'self'; img-src 'self' data:; media-src 'self' blob: data: mediastream:; style-src 'self' 'unsafe-inline'; script-src 'self'",
+      "dangerousDisableAssetCspModification": ["style-src"]
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["app", "dmg"],
+    "category": "Utility",
+    "icon": ["icons/icon.png", "icons/icon.icns"],
+    "resources": {
+      "../../mediaremote-adapter/mediaremote-adapter.pl": "mediaremote-adapter/mediaremote-adapter.pl"
+    },
+    "macOS": {
+      "minimumSystemVersion": "13.0",
+      "frameworks": ["../../mediaremote-adapter/MediaRemoteAdapter.framework"],
+      "entitlements": "entitlements.plist",
+      "hardenedRuntime": true
+    }
+  }
+}
